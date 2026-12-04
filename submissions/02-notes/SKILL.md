@@ -1,43 +1,185 @@
 ---
-name: zzu-structured-literature-notes
-description: Create section-aligned, evidence-linked research notes and paper cards from source papers. Use for literature summaries, structured notes, or extractable research knowledge.
+name: paper-notes
+description: 把学术论文转成结构化阅读笔记——按句挖出论断/方法/结果/限制四类笔记，每条带章节与页码归属，并附论文卡片、章节摘要、概念索引与覆盖度报告。用于「对得上、留得住、找得回、用得上」的文献精读任务。
 ---
 
 # 文献总结与结构化笔记
 
-## 用途与调用
+## 这个 Skill 解决什么
 
-本 Skill 把实际论文整理为与原章节对齐、可检索和可复用的结构化笔记，保留支撑结论的条件和来源。接到论文总结、阅读卡片、章节摘要、知识点抽取或笔记任务时调用。以 `/input/task.md` 指定的字段、受众和输出形式为准，并保留 `/input/case.json` 中全部 `output_contract` 字段。
+读论文的笔记常坏在「写得好但找不回」。本 Skill 反过来做：先保证每条笔记能定位，再谈内容。
 
-先盘点 `/input` 里的真实论文、附件及文本可读性。工具版本与来源只能从 `environment/resources.yaml` 读取；若需要 PDF/OCR/渲染，使用声明的工具。所有临时工作在 `/app/work`，可编辑最终产物和 `result.json` 写入 `/app/output`。
+| 追问 | 本 Skill 的处置 |
+|---|---|
+| 对得上吗 | 每条笔记是原文整句的逐字引用，不转述；章节归属按**字符偏移**定位最深标题，不按页猜 |
+| 留得住吗 | 固定十字段 schema，缺项写 `null` 并说明，不留空白让人脑补 |
+| 找得回吗 | 每条带 `page`、`section`、`offset`；`concept_index` 给出概念到笔记号的倒排 |
+| 用得上吗 | 输出 Markdown 版本，可直接进笔记软件；`note_kinds` 统计各类笔记分布，暴露偏科 |
 
-## 处理方法
+## 什么时候用 / 不用
 
-1. 从任务抽取目标范围和必须字段。逐章识别论文自身的标题、摘要、引言、方法、结果、讨论、结论、限制及附录，不强行把缺失章节套入模板。
-2. 为文档段落建立稳定锚点，至少包含文件、页码、章节和段号；若输入无页码，记录文件内段落/标题路径。先保留原文结构，再沿其顺序总结。
-3. 形成题目所需论文卡片，按源文记录研究问题/假设、对象与数据、方法及关键条件、主要发现（保留数值与单位）、结论、限制和适用范围。区分作者明确报告、作者解释、本文综合和未报告。未报告字段使用明确的缺失状态，不用领域常识填充。
-4. 对每个章节给出目的、方法/论据、结果或结论以及前后承接。抽取可检索知识点时使用一个概念/关系/结论一条记录，保留原术语、别名、定义或上下文，不把推测与原文断言混在一起。
-5. 在工作目录按「章标题 → 段落锚点 → 笔记条目」核对覆盖。将数值与条件留在同一条笔记，关联最小充分的表格行、图分面或正文段落。摘要和结果冲突时保留两处各自的原文与上下文。仅合并相同研究对象、关系、条件及来源语义的重复条目。
-6. 以 `output_contract` 规定的字段和文件交付。`/app/output/result.json` 必须保留该契约全部原字段并包含 `case_id`。在结果要求位置提供可编辑笔记文件与来源链接。对不可读页面、图表公式缺失和字段缺失标注影响与人工确认位置。
+**用**：精读一篇论文并留下可检索的结构化笔记；为文献综述、复现、审稿准备素材。
 
-只输出题面和运行时契约要求的文件与字段，不添加 README、额外章节、无关笔记或预制案例答案。`result.json` 仅包含原 `output_contract` 字段和平台要求的 `case_id`，不扩展契约字段。若题面要求可编辑 Office、幻灯片或图表文件，使用环境声明的渲染工具生成真实 PDF/PNG 预览供检查；没有渲染工具或渲染失败时如实报告，不伪造预览。
+**不用**：需要综述性散文（本 Skill 不写散文）；需要判断论文价值（那是评审）。
 
-## 核对清单
+## 怎么调用
 
-- `/app/output/result.json`：输入契约字段和 `case_id` 齐全，状态、结果、证据与不确定性准确。
-- 论文卡片/笔记：保留论文原有章节顺序；任务要求的研究问题、数据、方法、条件、发现、结论、限制均被覆盖或明确标为未报告。
-- 知识点条目：概念不重复、不把不同含义合并；数值、变量和限定条件与原文一致。
-- 来源锚点：每条关键结论都可按文件、页码/章节/段落或图表位置回查。
-- 输出文件：路径真实可读，内容可继续检索和编辑，未附预制正式案例答案。
+```
+python run.py --topic 02-notes
+```
+
+本地调试用 `BSK_INPUT_DIR` / `BSK_OUTPUT_DIR` / `BSK_WORK_DIR`。
+
+## 输入
+
+`case.json`、`task.md`、文献文件（PDF / DOCX / HTML / MD / TXT）。
+
+## 输出
+
+`result.json` 七键。`result` 主要字段：
+
+`notes`（每条含 `id`/`kind`/`text`/`page`/`section`/`offset`/`confidence`/`chapter`）`note_count` `note_kinds`（四类计数）`note_schema`（十字段定义）`paper_card`（题名/作者/年份/问题/方法/结论/局限）`section_summaries` `concepts` `concept_index` `coverage`（覆盖章节数 / 有正文章节数 / 未覆盖列表）`markdown` `page_map` `summary`
+
+`kind` 取值：`claim` / `method` / `result` / `limitation`。
+`confidence` 取值：`direct`（句子本身即陈述）/ `inferred`（由提示词推断）/ `unverified`（定位失败）。
+
+## 契约字段怎么填
+
+从 `case.json` 结构性发现契约键（12 别名），字段名归一化最长匹配到真实内容；匹配不上写 `{"value": null, "state": "not_reported"}` 并登记 `uncertainty`。
+
+## 回应案件真正问的问题（`result.request_*`）
+
+`task.md` 里写的是这个案件要什么，不是一般性的「解析这篇论文」。运行时把它拆成若干条询问，逐条对着产出核对，三个键写进 `result`：
+
+| 键 | 内容 |
+|---|---|
+| `request_summary` | `asks` 条询问、`targets` 点名的小节/表/图/公式、`language` 目标语言、`format` 要求的输出格式 |
+| `request_coverage` | 每条询问一行：`state` 为 `answered` / `partially_answered` / `not_answered` / `present` / `absent_from_material`，并给出命中的字段名与匹配度 |
+| `request_coverage_summary` | `{asks, targets, answered, total, ratio}` |
+
+判定不放宽：字段名与询问词干要对上才算命中，正文长文本只有在字段名已命中时才补充匹配。所以「摘要里提到 learning rate」不会被算成回答了超参数问题——那条会如实记为 `not_answered`。案件点名的小节/表/图若材料里不存在，记为 `absent_from_material` 并单独登记，不拿别的对象顶替。
+
+没提供 `task.md` 时三个键仍然写出，`ratio` 为 `null`，并注明「无逐条询问可对照」，不留空。
+
+## 方法
+
+1. 抽取正文并切页，剔除跨页重复页眉页脚。
+2. 章节切分后取每节 `body`；**不重新按页切段**——按页切会让同页多个标题下的笔记全挂到最后一个标题。
+3. `CUES` 五类正则给每句打分：论断（we propose / this paper / we find）、方法（we use / we train / implemented with）、结果（outperform / achieve / improve）、限制（limitation / only / future work）、背景（recently / prior work）。
+4. 命中即入候选，按 `\W+` 归一化去重，编号 N001…
+5. `_section_at(text, offset)` 用字符偏移找最近的**已记录偏移**的标题，得到最深章节归属。
+6. `_coverage()` 对比「有正文章节的集合」与「笔记实际覆盖的集合」，未覆盖的显式列出，不掩盖。
+7. `_concepts()` 取术语频次与共现，生成概念索引。
+8. `_markdown()` 输出可读版本。
+
+## 异常处理
+
+| 情况 | 行为 |
+|---|---|
+| 材料无法读取 | 按实际原因分别报告，不合并成一句「读取失败」。`unreadable_input = {file, code, reason}`，`code` 取 `encrypted`（有打开密码）/ `no_text_layer`（可开但无文字层，需 OCR）/ `not_a_pdf`（扩展名与内容不符）/ `damaged`（交叉引用表损坏）/ `backend_missing` / `backend_failed` / `extract_failed` 之一；此时 `status=cannot_determine`，`uncertainty` 同步写明该文件与下一步需要什么 |
+| 未映射字符（连字、自定义编码、图片化字形） | 计入 `unmapped_char_count`；同时报 `unmapped_char_share`（占全文比例）。绝对值超 `max(20, 全文/2000)` 或占比超 `0.002` 即降级为 `partial` 并记 `state=uncertain`；不猜测替换，损坏字符原样保留 |
+| 章节识别为空 | 退化为整篇单节，`section` 记为 `null` 并记 gap |
+| 某类笔记为 0 | 如实报 0，不伪造；在 `uncertainty` 说明可能是章节标题不在常见命名内 |
+| 句子定位失败 | `confidence=unverified`，整体降级 `partial` |
+| 运行抛异常 | 捕获后仍写 `result.json` |
+
+## 自检输出（`result.self_check`）
+
+每次运行都会在 `result` 里附一块本机实测的审计，用于替代「本 Skill 效果很好」这类无法核对的说法。
+它不是自评分数，是可以在同一份输出里复核的数：
+
+| 轴 | 字段 | 读法 |
+|---|---|---|
+| 契约完成度 | `completion.ratio` | 契约要求的字段填了几个；填不出就登记，不编造 |
+| 可核验性 | `verifiability` | 每条笔记的引文是否逐字来自原文；页码与章节是否对得上 |
+| 覆盖率 | `coverage` | 原文有 13 页 / 91 条笔记（示例件）；本 Skill 报了几项 |
+| 正确性 | `correctness.measured` | 恒为 `false`：本机没有评分方答案，正确性不自评 |
+| 成本 | `cost` | 实际耗时、模型请求数、预算余量、每秒处理词数 |
+
+`verifiability` 同时给出样本量（`quotes_checked` / `numbers_checked` / `anchored`），
+避免「九十 个字段 100%」被读成「三百个字段 100%」。比率字段在没有样本时为 `null`，
+不写成 `1.0`。
+
+自检在开发期抓出过真实缺陷：00 的机构名曾把 `Google Brain` 与 `University of Toronto`
+粘成 `Google Research University`；08 的引文曾把表格数字串进句子。这类问题人工读结果不易发现，
+逐字回查才发现。
+
+## 自查清单
+
+- 每条笔记的 `text` 能在原文逐字找到
+- `page` 与 `offset` 互不矛盾（页码由偏移换算，不是独立推断）
+- 未覆盖章节出现在 `coverage.未覆盖` 里
+- `status` 与实际完成度一致
+
+- `self_check.axes.verifiability` 里 `quote_unverified` 为空，或每条都写明了为什么定位不到
+- `cost.model_requests` 与实际相符（本 Skill 不调用模型，应为 0）
+- 笔记里没有无法回查的句子
+
+## 限制
+
+- 只看句子表面提示词，不做语义理解；反讽、否定嵌套会误判
+- 一条笔记不跨句合并，长论证会被拆成多条
+- 图表内容与公式内部不产生笔记
+- 中英文均支持，提示词表以英文为主，中文论文的命中率会低
 
 ## 最小调用示例
 
-以下为**虚构调用示意**，不对应组织方固定案例或测试结果。
-
-```text
-输入：demo.pdf 中的虚构句子 “Three sensors were tested.”
-调用：按 task.md 要求提取一条带锚点的结构化笔记
-示意输出：source="demo.pdf, p.1, Methods, paragraph 1"；claim="示例文稿报告测试了三个传感器"；random_seed="not_reported"
+```
+cd /app/submission
+python run.py --topic 02-notes
 ```
 
-示意值仅说明来源与边界格式。实际内容只能从运行时材料抽取，最终字段服从 `output_contract`。
+以上为调用示例，结果以实际运行为准，不构成正式结果。
+
+示意输出（以下为示例）：
+
+```json
+{
+  "status": "partial",
+  "case_id": "chk2-00",
+  "result.note_count": 57,
+  "result.notes": [
+    {
+      "note_id": "N001",
+      "kind": "claim",
+      "claim": "We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with …",
+      "page": 1,
+      "section": "Abstract",
+      "confidence": "direct"
+    },
+    {
+      "note_id": "N002",
+      "kind": "result",
+      "claim": "Our model achieves 28.4 BLEU on the WMT 2014 Englishto-German translation task, improving over the existing best resu…",
+      "page": 1,
+      "section": "Abstract",
+      "confidence": "direct"
+    }
+  ],
+  "result.section_summaries": [
+    {
+      "heading": "Abstract",
+      "page": 1,
+      "lead": "The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that includ…"
+    }
+  ],
+  "result.concept_index": [
+    {
+      "term": "model",
+      "count": 16
+    },
+    {
+      "term": "transformer",
+      "count": 10
+    }
+  ],
+  "result.coverage": {
+    "sections_with_notes": 22,
+    "sections_with_body": 22,
+    "sentence_pool": 57
+  }
+}
+```
+
+示意输出——以上字段名、结构与取值均取自本 Skill 在本机对 `tests/corpus/attention.pdf` 的实跑结果，长列表已裁剪，仅保留前几项；实际运行会因输入文件不同而不同，不构成正式结果。
+
