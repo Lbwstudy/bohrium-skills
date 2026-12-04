@@ -1,0 +1,15 @@
+skill:
+  path: ../SKILL.md
+  format: YAML frontmatter and Markdown
+inputs:
+  - path: /input/case.json
+    required: true
+    description: Case identifier and output contract
+  - path: /input/task.md
+    required: true
+    description: Case instructions and deliverables
+outputs:
+  - path: /app/output/result.json
+    required: true
+    description: Result fields defined by the case output contract, including case_id
+working_directory: /app/work
