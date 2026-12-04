@@ -5,40 +5,6 @@ description: 把学术论文转成结构化阅读笔记——按句挖出论断/
 
 # 文献总结与结构化笔记
 
-## Workflow
-
-1. 读 `case.json` 与 `task.md`，确认要的是论文卡片、逐节摘要、概念索引还是局限清单。
-2. 按原文章节切分，每一节记下标题、层级与页码，作为所有笔记的定位锚。
-3. 逐节抽笔记：每条形如「主张 + 所在节 + 页码 + 对应原文句」，类型分为 claim/method/result/limitation 四类，不混用。
-4. 建概念索引：核心概念按出现频次排序，每个概念指回首次命中的笔记编号与页码。
-5. 单独抽作者自认的局限：只在摘要、讨论、结论里找「limitation/we do not/remains」这类自述，不把读者推断写成作者观点。
-6. 填论文卡片：研究问题、数据、方法、主要发现、结论、局限六项各自来自不同句子，不允许同一句填三个空。
-
-## Validation
-
-每次运行结束前逐条核对，任一条不通过就不能写 `case_status: complete`：
-
-1. 每条 `notes` 都有 `note_id`、`kind`、`claim`、`page`、`section`，`claim` 能在原文该页找到。
-2. `note_kinds` 的四个计数之和等于 `note_count`。
-3. `section_summaries` 的章节数等于 `paper_card.section_count`。
-4. `concept_index` 每个概念的 `notes` 里至少一个 `note_id` 真实存在于 `notes`。
-5. `paper_card` 的研究问题、数据、方法、结论四项来自不同句子，不是同一句复制。
-6. `stated_limits` 每条都是作者自述，不是读者推断；能在原文找到「limitation/we do not/remains」一类表述。
-
-## Failure modes
-
-| 症状 | 动作 |
-|---|---|
-| 某节没有可抽的笔记 | `section_summaries` 里保留该节并写 `purpose` 为空，不省略。 |
-| 作者没写局限 | `stated_limits` 为空并说明「原文未自述局限」，不替作者编。 |
-| 概念重名（同一词指两件事） | `concept_index` 拆成两条，各带定义与页码。 |
-| 笔记找不到原文位置 | `page` 留空并写 `anchor_state`，不向邻页借。 |
-| 卡片某一项原文没给 | 该项留 `null` 并注明缺失，不用推断填。 |
-
-## Budget
-
-平台给每个案件 **900 秒**、**64 次模型请求**、单次响应 **16384 tokens**（含推理）。本 Skill 不调用模型：整个流程是确定性的解析与校验，时间花在 PDF 布局与编译上，冷启动编译约 5 分钟、热缓存 3 秒。文件数、单文件大小与总大小按 Runtime contract 的上限（50 个 / 500 KB / 2 MB）预留余量。
-
 ## 这个 Skill 解决什么
 
 读论文的笔记常坏在「写得好但找不回」。本 Skill 反过来做：先保证每条笔记能定位，再谈内容。
@@ -88,7 +54,7 @@ python run.py --topic 02-notes
 | 键 | 内容 |
 |---|---|
 | `request_summary` | `asks` 条询问、`targets` 点名的小节/表/图/公式、`language` 目标语言、`format` 要求的输出格式 |
-| `request_coverage` | 每条询问一行：`state` 为 `answered` / `partially_answered` / `not_answered` / `present` / `absent_from_material`，`field` 为首选字段，`fields` 为按贡献排序的全部字段，`split_answer` 为 `true` 表示该问由多个字段共同回答、单看 `field` 不能核验，`match` 为匹配度 |
+| `request_coverage` | 每条询问一行：`state` 为 `answered` / `partially_answered` / `not_answered` / `present` / `absent_from_material`，并给出命中的字段名与匹配度 |
 | `request_coverage_summary` | `{asks, targets, answered, total, ratio}` |
 
 判定不放宽：字段名与询问词干要对上才算命中，正文长文本只有在字段名已命中时才补充匹配。所以「摘要里提到 learning rate」不会被算成回答了超参数问题——那条会如实记为 `not_answered`。案件点名的小节/表/图若材料里不存在，记为 `absent_from_material` 并单独登记，不拿别的对象顶替。
@@ -122,15 +88,6 @@ python run.py --topic 02-notes
 每次运行都会在 `result` 里附一块本机实测的审计，用于替代「本 Skill 效果很好」这类无法核对的说法。
 它不是自评分数，是可以在同一份输出里复核的数：
 
-- `case_status`：合同问题答没答完，取 `complete` / `incomplete` / `blocked` /
-  `failed`。它与顶层 `status`（运行跑没跑完）是两个独立状态——解析成功不等于
-  问题答上，答不上来也不等于运行失败。判定只由校验决定，不由乐观决定：必填字段
-  有值、题面提问全答、没有引用或数字未通过回查，才允许写 `complete`。
-- `verification`：把实际执行的检查逐条写成 `pass` / `fail` /
-  `not-applicable`，每行带它依据的计数。`not-applicable` 表示该案例没有这项
-  可查（例如合同没有必填字段），不是通过，也不是失败。
-：
-
 | 轴 | 字段 | 读法 |
 |---|---|---|
 | 契约完成度 | `completion.ratio` | 契约要求的字段填了几个；填不出就登记，不编造 |
@@ -138,8 +95,6 @@ python run.py --topic 02-notes
 | 覆盖率 | `coverage` | 原文有 13 页 / 91 条笔记（示例件）；本 Skill 报了几项 |
 | 正确性 | `correctness.measured` | 恒为 `false`：本机没有评分方答案，正确性不自评 |
 | 成本 | `cost` | 实际耗时、模型请求数、预算余量、每秒处理词数 |
-| 判定 | `case_status` | 合同问题答没答完；与顶层 `status` 相互独立，只由校验决定 |
-| 逐项校验 | `verification` | 每项检查的 `pass` / `fail` / `not-applicable` 与依据计数 |
 
 `verifiability` 同时给出样本量（`quotes_checked` / `numbers_checked` / `anchored`），
 避免「九十 个字段 100%」被读成「三百个字段 100%」。比率字段在没有样本时为 `null`，
